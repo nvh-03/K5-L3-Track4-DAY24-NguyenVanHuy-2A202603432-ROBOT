@@ -259,14 +259,38 @@ def gate_and_associate(cost, gate=9.21):
     Trả danh sách cặp chỉ số và hai danh sách chưa ghép, kể cả ma trận rỗng.
     """
     # BEGIN TODO 5
-    raise NotImplementedError("TODO 5 chưa làm")
+    c = np.array(cost, dtype=float).reshape(np.shape(cost))  # bản sao, không sửa đầu vào
+    if c.ndim != 2:
+        raise ValueError("cost phải là ma trận 2 chiều")
+    n, m = c.shape
+    valid = np.isfinite(c) & (c >= 0) & (c <= gate)
+    if n == 0 or m == 0 or not valid.any():
+        return [], list(range(n)), list(range(m))
+    # Ma trận mở rộng n × (m + n): cột m+i là "dummy" riêng của hàng i (không ghép).
+    # Chi phí dummy D lớn hơn tổng chi phí của mọi tập cặp hợp lệ, nên Hungarian
+    # luôn ưu tiên thêm một cặp hợp lệ trước, rồi mới giảm tổng NIS.
+    k = min(n, m)
+    D = float(gate) * (k + 1) + 1.0
+    forbidden = D * (n + 1) * 10.0  # cặp ngoài cổng: luôn tệ hơn dùng dummy
+    big = np.full((n, m + n), forbidden)
+    big[:, :m] = np.where(valid, c, forbidden)
+    big[np.arange(n), m + np.arange(n)] = D
+    rows, cols = hungarian_numpy(big)
+    pairs = [(int(i), int(j)) for i, j in zip(rows, cols) if j < m and valid[i, j]]
+    matched_r = {i for i, _ in pairs}
+    matched_c = {j for _, j in pairs}
+    unmatched_rows = [i for i in range(n) if i not in matched_r]
+    unmatched_cols = [j for j in range(m) if j not in matched_c]
+    return pairs, unmatched_rows, unmatched_cols
     # END TODO 5
 
 
 def predict_cv(x4, times):
     """Dự đoán vị trí với trạng thái [x, y, vx, vy] và horizon tính bằng giây."""
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    x4 = np.asarray(x4, dtype=float)
+    t = np.asarray(times, dtype=float).reshape(-1, 1)
+    return x4[:2] + t * x4[2:4]  # p(t) = p₀ + v·t
     # END TODO 6
 
 
@@ -276,21 +300,54 @@ def estimate_turn_rate(history):
     Bỏ các mẫu đứng yên vì hướng của vận tốc gần không không xác định.
     """
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    min_speed = 0.1  # m/s: dưới mức này coi như đứng yên, hướng vận tốc là nhiễu
+    ts, angles = [], []
+    for t, x in history:
+        x = np.asarray(x, dtype=float)
+        if np.hypot(x[2], x[3]) >= min_speed:
+            ts.append(float(t))
+            angles.append(np.arctan2(x[3], x[2]))
+    if len(ts) < 2:
+        return 0.0
+    ts = np.asarray(ts)
+    ang = np.unwrap(np.asarray(angles))  # nối liền góc qua mốc ±π
+    tc = ts - ts.mean()
+    denom = float(tc @ tc)
+    if denom <= 0:
+        return 0.0
+    # Hồi quy tuyến tính bình phương tối thiểu: độ dốc của góc theo thời gian = ω.
+    return float(tc @ (ang - ang.mean()) / denom)
     # END TODO 6
 
 
 def predict_ctrv(x4, times, omega=0.0):
     """Dự đoán quay đều; giới hạn ω→0 liên tục với mô hình CV."""
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    x4 = np.asarray(x4, dtype=float)
+    t = np.asarray(times, dtype=float)
+    vx, vy = x4[2], x4[3]
+    w = float(omega)
+    a = w * t
+    if abs(w) < 1e-6:
+        # Khai triển Taylor quanh ω = 0 để tránh chia gần 0; liên tục với CV.
+        s_over_w = t - w * w * t**3 / 6.0        # sin(ωt)/ω
+        c_over_w = w * t**2 / 2.0                # (1 − cos ωt)/ω
+    else:
+        s_over_w = np.sin(a) / w
+        c_over_w = (1.0 - np.cos(a)) / w
+    # Vận tốc quay đều: v(τ) = Rot(ωτ)·v₀; tích phân từ 0 đến t.
+    px = x4[0] + vx * s_over_w - vy * c_over_w
+    py = x4[1] + vx * c_over_w + vy * s_over_w
+    return np.column_stack((px, py))
     # END TODO 6
 
 
 def predict_static(x4, times):
     """Baseline giữ nguyên vị trí hiện tại ở mọi horizon."""
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    x4 = np.asarray(x4, dtype=float)
+    n = np.asarray(times).size
+    return np.tile(x4[:2], (n, 1))
     # END TODO 6
 
 
@@ -300,7 +357,17 @@ def prediction_metrics(pred, gt, miss_threshold=0.5):
     Chấp nhận một quỹ đạo N×2 hoặc một lô B×N×2; kết quả lấy trung bình lô.
     """
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    pred = np.asarray(pred, dtype=float)
+    gt = np.asarray(gt, dtype=float)
+    if pred.shape != gt.shape:
+        raise ValueError("pred và gt phải cùng kích thước")
+    if pred.ndim == 2:
+        pred, gt = pred[None], gt[None]          # đưa về lô B×N×2
+    err = np.linalg.norm(pred - gt, axis=-1)     # B×N: sai số Euclid mỗi bước
+    ade = err.mean(axis=1)                       # trung bình theo quỹ đạo
+    fde = err[:, -1]                             # sai số tại điểm cuối
+    miss = fde > miss_threshold                  # miss khi FDE vượt ngưỡng (nghiêm ngặt)
+    return {"ade": float(ade.mean()), "fde": float(fde.mean()), "miss": float(miss.mean())}
     # END TODO 6
 
 
