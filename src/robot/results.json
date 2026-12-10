@@ -12206,7 +12206,13 @@
         "diagnosis": {
           "fault": "lidar_jump",
           "onset": 22.05424030666878
-        }
+        },
+        "delay": 0.20586109523857132,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.20586109523857132
       },
       {
         "seed": 16773943309444641955,
@@ -12216,7 +12222,13 @@
         "diagnosis": {
           "fault": "gyro_drift",
           "onset": 39.41003950368327
-        }
+        },
+        "delay": 14.55359577575437,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 14.55359577575437
       },
       {
         "seed": 13996521658254643024,
@@ -12226,7 +12238,13 @@
         "diagnosis": {
           "fault": "wheel_slip",
           "onset": 56.40505064600676
-        }
+        },
+        "delay": 36.47662583608374,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 36.47662583608374
       },
       {
         "seed": 4515541946057595906,
@@ -12236,7 +12254,13 @@
         "diagnosis": {
           "fault": "gyro_drift",
           "onset": 40.40369347030716
-        }
+        },
+        "delay": 14.702588457345666,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 14.702588457345666
       }
     ],
     "time": "2026-12-10T13:22:35.827172+07:00",
@@ -12273,6 +12297,48 @@
         "seed": 4515541946057595906,
         "fault": "gyro_drift",
         "onset": 40.40369347030716
+      }
+    ]
+  },
+  "reveal": {
+    "time": "2026-12-10T13:27:08.509212+07:00",
+    "solution_sha": "04bbd300056e",
+    "attempt": 1,
+    "diagnosis_time": "2026-12-10T13:22:49.364630+07:00",
+    "rows": [
+      {
+        "seed": 14926044254351796096,
+        "fault": {
+          "type": "lidar_jump",
+          "onset": 21.84837921143021,
+          "jump": 0.15
+        }
+      },
+      {
+        "seed": 16773943309444641955,
+        "fault": {
+          "type": "gyro_drift",
+          "onset": 24.8564437279289,
+          "max_bias": 0.03,
+          "ramp_duration": 20.0
+        }
+      },
+      {
+        "seed": 13996521658254643024,
+        "fault": {
+          "type": "wheel_slip",
+          "onset": 19.928424809923012,
+          "scale": 1.0852554956314926
+        }
+      },
+      {
+        "seed": 4515541946057595906,
+        "fault": {
+          "type": "gyro_drift",
+          "onset": 25.701105012961495,
+          "max_bias": 0.03,
+          "ramp_duration": 20.0
+        }
       }
     ]
   }
