@@ -25,7 +25,23 @@ def ekf_predict(x, P, ds, dtheta, cov=None):
     Trả pose và hiệp phương sai mới, không thay đổi đầu vào.
     """
     # BEGIN TODO 1
-    raise NotImplementedError("TODO 1 chưa làm")
+    x = np.asarray(x, dtype=float)
+    P = np.asarray(P, dtype=float)
+    Q = odom_cov(ds, dtheta) if cov is None else np.asarray(cov, dtype=float)
+    c, s = np.cos(x[2]), np.sin(x[2])
+    # Mô hình chuyển động: đi Δs theo hướng θ ở đầu bước, rồi quay Δθ.
+    x_new = x + np.array([ds * c, ds * s, dtheta])
+    x_new[2] = float(wrap(x_new[2]))
+    # Jacobian theo trạng thái (F) và theo nhiễu gia số (Δs, Δθ) (G).
+    F = np.array([[1.0, 0.0, -ds * s],
+                  [0.0, 1.0, ds * c],
+                  [0.0, 0.0, 1.0]])
+    G = np.array([[c, 0.0],
+                  [s, 0.0],
+                  [0.0, 1.0]])
+    P_new = F @ P @ F.T + G @ Q @ G.T
+    P_new = 0.5 * (P_new + P_new.T)  # khử bất đối xứng do sai số làm tròn
+    return x_new, P_new
     # END TODO 1
 
 
@@ -36,21 +52,52 @@ def beacon_update(x, P, z, beacon, R):
     còn phản ánh cả các innovation lớn. Beacon trùng pose không có bearing.
     """
     # BEGIN TODO 2
-    raise NotImplementedError("TODO 2 chưa làm")
+    x = np.asarray(x, dtype=float)
+    P = np.asarray(P, dtype=float)
+    z = np.asarray(z, dtype=float)
+    beacon = np.asarray(beacon, dtype=float)
+    R = np.asarray(R, dtype=float)
+    dx, dy = beacon[0] - x[0], beacon[1] - x[1]
+    q = dx * dx + dy * dy
+    r = np.sqrt(q)
+    if r < 1e-9:
+        # Beacon trùng vị trí robot: bearing không xác định, Jacobian suy biến.
+        # Bỏ qua cập nhật, chỉ trả innovation cự ly để không làm hỏng trạng thái.
+        nu = np.array([z[0] - r, 0.0])
+        return x.copy(), P.copy(), nu, R.copy()
+    z_hat = np.array([r, float(wrap(np.arctan2(dy, dx) - x[2]))])
+    nu = z - z_hat
+    nu[1] = float(wrap(nu[1]))  # innovation bearing phải nằm trên cung ngắn
+    H = np.array([[-dx / r, -dy / r, 0.0],
+                  [dy / q, -dx / q, -1.0]])
+    S = H @ P @ H.T + R
+    S = 0.5 * (S + S.T)
+    # K = P Hᵀ S⁻¹, giải hệ thay vì nghịch đảo trực tiếp cho ổn định số.
+    K = np.linalg.solve(S, H @ P).T
+    x_new = x + K @ nu
+    x_new[2] = float(wrap(x_new[2]))
+    # Dạng Joseph: giữ P đối xứng, nửa xác định dương kể cả khi K không tối ưu.
+    A = np.eye(3) - K @ H
+    P_new = A @ P @ A.T + K @ R @ K.T
+    P_new = 0.5 * (P_new + P_new.T)
+    return x_new, P_new, nu, S
     # END TODO 2
 
 
 def nis_statistic(nu, S):
     """Tính νᵀS⁻¹ν; bearing của innovation đã được wrap ở bước cập nhật."""
     # BEGIN TODO 2
-    raise NotImplementedError("TODO 2 chưa làm")
+    nu = np.asarray(nu, dtype=float)
+    return float(nu @ np.linalg.solve(np.asarray(S, dtype=float), nu))
     # END TODO 2
 
 
 def nees_statistic(error, P):
     """Tính NEES pose ba chiều sau khi đưa sai số hướng về [−π, π)."""
     # BEGIN TODO 2
-    raise NotImplementedError("TODO 2 chưa làm")
+    e = np.array(error, dtype=float)  # bản sao, không sửa đầu vào
+    e[2] = float(wrap(e[2]))
+    return float(e @ np.linalg.solve(np.asarray(P, dtype=float), e))
     # END TODO 2
 
 
@@ -62,7 +109,56 @@ def fuse_gyro(odom, gyro, use_gyro=True):
     kể cả khi hai đầu dùng chung một mẫu. ``use_gyro=False`` sao chép odometry.
     """
     # BEGIN TODO 3
-    raise NotImplementedError("TODO 3 chưa làm")
+    def copy_step(o):
+        out = dict(o)
+        out["cov"] = np.array(o["cov"], dtype=float, copy=True)
+        return out
+
+    if not use_gyro:
+        return [copy_step(o) for o in odom]
+
+    gt = np.asarray(gyro["t"], dtype=float)
+    rate = np.asarray(gyro["rate"], dtype=float)
+    var = float(gyro["variance"])
+    n = len(gt)
+
+    def interp_weights(tau):
+        """Rate nội suy tại tau = tổ hợp tuyến tính của các mẫu (kẹp ngoài miền)."""
+        if n == 1:
+            return {0: 1.0}
+        j = int(np.clip(np.searchsorted(gt, tau, side="right") - 1, 0, n - 2))
+        span = gt[j + 1] - gt[j]
+        a = 0.0 if span <= 0 else float(np.clip((tau - gt[j]) / span, 0.0, 1.0))
+        return {j: 1.0 - a, j + 1: a}
+
+    result = []
+    for o in odom:
+        b = float(o["t"])
+        a = b - float(o["dt"])
+        # Các nút: đầu a, mẫu gyro nằm hẳn trong (a, b), cuối b.
+        lo = np.searchsorted(gt, a, side="right")
+        hi = np.searchsorted(gt, b, side="left")
+        nodes = [(a, interp_weights(a))]
+        nodes += [(float(gt[k]), {int(k): 1.0}) for k in range(lo, hi)]
+        nodes.append((b, interp_weights(b)))
+        # Hình thang: Σ ½·(τ_{k+1} − τ_k)·(ω_k + ω_{k+1}); gom trọng số theo mẫu gốc.
+        weights = {}
+        for (t0, w0), (t1, w1) in zip(nodes[:-1], nodes[1:]):
+            half = 0.5 * (t1 - t0)
+            for w in (w0, w1):
+                for idx, wt in w.items():
+                    weights[idx] = weights.get(idx, 0.0) + half * wt
+        idx = np.fromiter(weights.keys(), dtype=int)
+        wts = np.fromiter(weights.values(), dtype=float)
+        dtheta = float(wts @ rate[idx])
+        # Các mẫu gyro độc lập cùng phương sai → Var(Δθ) = σ²·Σ w_i².
+        var_dtheta = var * float(wts @ wts)
+        new = copy_step(o)
+        new["dtheta"] = dtheta
+        new["cov"] = np.array([[float(new["cov"][0, 0]), 0.0],
+                               [0.0, var_dtheta]])
+        result.append(new)
+    return result
     # END TODO 3
 
 
@@ -72,7 +168,27 @@ def interpolate_pose(times, poses, t, nearest=False):
     ``nearest=True`` chọn mẫu gần nhất; khi bằng nhau chọn mẫu trước.
     """
     # BEGIN TODO 4
-    raise NotImplementedError("TODO 4 chưa làm")
+    times = np.asarray(times, dtype=float)
+    poses = np.asarray(poses, dtype=float)
+    t = float(t)
+    # Kẹp ngoài miền: không ngoại suy.
+    if t <= times[0]:
+        return poses[0].copy()
+    if t >= times[-1]:
+        return poses[-1].copy()
+    i = int(np.searchsorted(times, t, side="right") - 1)  # times[i] ≤ t < times[i+1]
+    j = i + 1
+    if nearest:
+        # Hoà khoảng cách thì chọn mẫu trước (dấu ≤).
+        return poses[i].copy() if t - times[i] <= times[j] - t else poses[j].copy()
+    span = times[j] - times[i]
+    if span <= 0:
+        return poses[i].copy()
+    a = (t - times[i]) / span
+    out = poses[i] + a * (poses[j] - poses[i])           # vị trí: nội suy tuyến tính
+    dtheta = float(wrap(poses[j, 2] - poses[i, 2]))       # hướng: đi theo cung ngắn
+    out[2] = float(wrap(poses[i, 2] + a * dtheta))
+    return out
     # END TODO 4
 
 
@@ -90,7 +206,48 @@ def estimate_time_offset(data, taus=None):
     Không đọc ground truth, nhãn lỗi hoặc offset ẩn.
     """
     # BEGIN TODO 4
-    raise NotImplementedError("TODO 4 chưa làm")
+    t_max = 18.0  # chỉ dùng đoạn đầu: trước cửa sổ lỗi, đã có lượt rẽ đầu
+    if taus is None:
+        taus = np.linspace(0.0, 0.2, 21)  # bước 10 ms
+    taus = np.asarray(taus, dtype=float)
+    odom = [o for o in fuse_gyro(data["odom"], data["gyro"], use_gyro=True)
+            if o["t"] <= t_max + 1e-9]
+    if not odom or not len(taus):
+        return 0.0
+    t_end = odom[-1]["t"]
+    beacons = np.asarray(data["beacons"], dtype=float)
+
+    def mean_nis(tau):
+        # Timestamp LiDAR = thời điểm quét thật + offset → thời điểm thật = t − τ.
+        scans = sorted(((float(s["t"]) - tau, k) for k, s in enumerate(data["scans"])
+                        if 0.0 <= float(s["t"]) - tau <= t_end))
+        x = np.array(data["initial_pose"], dtype=float)
+        P = np.array(data["initial_cov"], dtype=float)
+        total, count, j = 0.0, 0, 0
+        for o in odom:
+            cursor = o["t"] - o["dt"]
+            # Chia gia số odometry tại thời điểm scan để dự đoán đúng tới lúc đo.
+            while j < len(scans) and scans[j][0] <= o["t"] + 1e-10:
+                st, k = scans[j]
+                j += 1
+                if st + 1e-9 < cursor:
+                    continue
+                frac = (st - cursor) / o["dt"]
+                if frac > 0:
+                    x, P = ekf_predict(x, P, o["ds"] * frac, o["dtheta"] * frac, o["cov"] * frac)
+                cursor = st
+                scan = data["scans"][k]
+                for bid, z in zip(scan["beacon_ids"], scan["z"]):
+                    x, P, nu, S = beacon_update(x, P, z, beacons[int(bid)], scan["R"])
+                    total += nis_statistic(nu, S)
+                    count += 1
+            frac = (o["t"] - cursor) / o["dt"]
+            if frac > 0:
+                x, P = ekf_predict(x, P, o["ds"] * frac, o["dtheta"] * frac, o["cov"] * frac)
+        return total / count if count else np.inf
+
+    scores = np.array([mean_nis(float(tau)) for tau in taus])
+    return float(taus[int(np.argmin(scores))])
     # END TODO 4
 
 

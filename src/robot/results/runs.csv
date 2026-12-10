@@ -1,0 +1,3 @@
+time,command,commit,solution_sha,outcome
+2026-12-10T11:36:42.176741+07:00,check,4a4051f,8f71e358c986,lỗi: Có TODO chưa chạy được
+2026-12-10T11:38:31.262982+07:00,check,4a4051f,332b36931189,lỗi: Có TODO chưa chạy được
