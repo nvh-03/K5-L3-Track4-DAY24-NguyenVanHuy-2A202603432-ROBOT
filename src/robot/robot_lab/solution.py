@@ -540,7 +540,20 @@ def ci_heading(theta_a, var_a, theta_b, var_b):
     sai bằng nhau chọn trọng số 1/2. Nội suy góc theo cung ngắn qua ±π.
     """
     # BEGIN BONUS
-    raise NotImplementedError("BONUS chưa làm")
+    va, vb = float(var_a), float(var_b)
+    if va <= 0 or vb <= 0:
+        raise ValueError("Phương sai phải dương")
+    # CI: 1/P = ω/Pa + (1−ω)/Pb. Với vô hướng, P(ω) đơn điệu nên cực tiểu ở biên:
+    # ω=1 nếu A chính xác hơn, ω=0 nếu B chính xác hơn; bằng nhau → ω=1/2 (P = Pa).
+    if np.isclose(va, vb):
+        w = 0.5
+    else:
+        w = 1.0 if va < vb else 0.0
+    P = 1.0 / (w / va + (1.0 - w) / vb)
+    # Trung bình có trọng số trên cung ngắn: θ = θa + P(1−ω)/Pb · wrap(θb − θa).
+    gain = P * (1.0 - w) / vb
+    theta = float(wrap(theta_a + gain * float(wrap(theta_b - theta_a))))
+    return theta, float(P)
     # END BONUS
 
 
@@ -551,7 +564,26 @@ def retrodict(x, P, z, H, R, F, Q):
     để cập nhật trực tiếp trạng thái hiện tại. Cần F khả nghịch và P−Q PSD.
     """
     # BEGIN BONUS
-    raise NotImplementedError("BONUS chưa làm")
+    x = np.asarray(x, dtype=float)
+    P = np.asarray(P, dtype=float)
+    z = np.atleast_1d(np.asarray(z, dtype=float))
+    H = np.atleast_2d(np.asarray(H, dtype=float))
+    R = np.atleast_2d(np.asarray(R, dtype=float))
+    F = np.asarray(F, dtype=float)
+    Q = np.asarray(Q, dtype=float)
+    # Khôi phục moment ở thời điểm đo: x_cũ = F⁻¹x, P_cũ = F⁻¹(P − Q)F⁻ᵀ.
+    x_old = np.linalg.solve(F, x)
+    Finv = np.linalg.inv(F)
+    P_old = Finv @ (P - Q) @ Finv.T
+    P_old = 0.5 * (P_old + P_old.T)
+    S = H @ P_old @ H.T + R
+    # Hiệp phương sai chéo giữa trạng thái hiện tại và số đo trễ: Cov(x, z) = F P_cũ Hᵀ.
+    C = F @ P_old @ H.T
+    K = np.linalg.solve(S, C.T).T
+    x_new = x + K @ (z - H @ x_old)
+    P_new = P - K @ S @ K.T
+    P_new = 0.5 * (P_new + P_new.T)
+    return x_new, P_new
     # END BONUS
 
 
@@ -562,5 +594,22 @@ def cusum_delay(slopes, seed=0):
     các dốc để so sánh công bằng. Không phát hiện trả độ trễ vô cực.
     """
     # BEGIN BONUS
-    raise NotImplementedError("BONUS chưa làm")
+    slopes = np.asarray(slopes, dtype=float)
+    onset, rate, duration = 10.0, 10.0, 120.0
+    t = np.arange(0.0, duration, 1.0 / rate)
+    noise = np.random.default_rng(seed).normal(size=len(t))  # chung cho mọi dốc
+    after = t >= onset
+    delays, false_alarms = [], []
+    for slope in slopes:
+        # Residual chuẩn hoá: nhiễu N(0,1) + trôi tuyến tính slope (σ/s) từ onset.
+        r = noise + slope * np.clip(t - onset, 0.0, None)
+        # ν = 1σ, h = 4,5: với ν = 0,5 nhiễu trắng 10 Hz tự báo giả ~mỗi 30 s (ARL₀ ≈ 300
+        # mẫu), khi đó "độ trễ" chỉ là báo giả; ν = 1σ cho ARL₀ hàng chục nghìn mẫu.
+        alarms = cusum(r, nu=1.0, h=4.5)["alarms"]
+        hit = np.flatnonzero(alarms & after)
+        delays.append(float(t[hit[0]] - onset) if len(hit) else float("inf"))
+        rise = alarms & ~np.r_[False, alarms[:-1]]
+        false_alarms.append(int(np.sum(rise & ~after)))
+    return {"slopes": slopes, "delay": np.asarray(delays), "false_alarms": np.asarray(false_alarms),
+            "onset": onset, "rate_hz": rate, "duration": duration}
     # END BONUS

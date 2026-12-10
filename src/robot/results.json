@@ -26,6 +26,11 @@
       "text": "ADE, FDE va miss tang theo horizon 1-3s. CV tot nhat cho nguoi di deu; CTRV giam sai so o nguoi quay deu nho uoc luong omega, nhung de nhieu o walk_stop/random_walk; static kem nhat tru pha dung. Luat worst_case co nhieu extra_stops hon (nhat la C=1.2m) nhung it missed_stops; luat predictive giam extra_stops nho dung van toc huong ve robot + 3*sigma, nhung co rui ro missed_stops khi nguoi doi huong/tang toc bat ngo (nhat la C=0.1m). Do phu 3*sigma cua cv_right xap xi 99.87%, con cv_wrong thap hon 99.87% do vi pham gia dinh van toc hang.",
       "sha": "5ee830b30445",
       "time": "2026-12-10T12:26:19.825720+07:00"
+    },
+    "C": {
+      "text": "CUSUM se bao som hon (delay nho hon va it delay_censored hon) so voi NIS cua so o cung nguong h, dac biet voi loi troi cham gyro_drift va truot banh nhe wheel_slip vi CUSUM tich luy lien tuc residual cung dau tren tung kenh rieng, trong khi NIS cua so bi beacon hap thu mot phan sai lech va lam mo qua cua so 20 mau. Voi lidar_jump, CUSUM tren time_residual cung nhay gan nhu tuc thi. Nguong h=5 giup CUSUM giam false_alarms_per_min ma chi tang nhe delay, cho loss tren tuning tot hon.",
+      "sha": "df5b8b2756d3",
+      "time": "2026-12-10T13:10:09.038344+07:00"
     }
   },
   "A": {
@@ -1855,9 +1860,9 @@
         "dropped": 0
       }
     ],
-    "time": "2026-12-10T12:11:07.532432+07:00",
-    "solution_sha": "cddc2cbb1f66",
-    "attempt": 1,
+    "time": "2026-12-10T13:18:23.598716+07:00",
+    "solution_sha": "04bbd300056e",
+    "attempt": 2,
     "prediction_sha": "057a545e1c5b"
   },
   "B": {
@@ -11926,9 +11931,349 @@
         "fde": 1.692865125865941
       }
     ],
-    "time": "2026-12-10T12:30:59.110562+07:00",
-    "solution_sha": "e4613869a7ef",
-    "attempt": 1,
+    "time": "2026-12-10T13:22:15.624228+07:00",
+    "solution_sha": "04bbd300056e",
+    "attempt": 2,
     "prediction_sha": "5ee830b30445"
+  },
+  "C": {
+    "chosen": {
+      "method": "cusum",
+      "h": 4.0
+    },
+    "rows": [
+      {
+        "seed": 4522010679698041455,
+        "split": "tuning",
+        "method": "window",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 0.0,
+        "detected": false,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.0
+      },
+      {
+        "seed": 4522010679698041455,
+        "split": "tuning",
+        "method": "window",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 0.0,
+        "detected": false,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.0
+      },
+      {
+        "seed": 4522010679698041455,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 0.0,
+        "detected": false,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.0
+      },
+      {
+        "seed": 4522010679698041455,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 0.0,
+        "detected": false,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.0
+      },
+      {
+        "seed": 16539896806848273691,
+        "split": "tuning",
+        "method": "window",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 35.0,
+        "detected": false,
+        "delay_censored": true,
+        "false_alarms_per_min": 0.0,
+        "correct": false,
+        "loss": 65.0
+      },
+      {
+        "seed": 16539896806848273691,
+        "split": "tuning",
+        "method": "window",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 35.0,
+        "detected": false,
+        "delay_censored": true,
+        "false_alarms_per_min": 0.0,
+        "correct": false,
+        "loss": 65.0
+      },
+      {
+        "seed": 16539896806848273691,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "wheel_slip",
+          "onset": 33.012349700449725
+        },
+        "delay": 8.012349700449725,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 8.012349700449725
+      },
+      {
+        "seed": 16539896806848273691,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "wheel_slip",
+          "onset": 34.012349700449725
+        },
+        "delay": 9.012349700449725,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 9.012349700449725
+      },
+      {
+        "seed": 14141792741358115670,
+        "split": "tuning",
+        "method": "window",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "gyro_drift",
+          "onset": 36.40143117681253
+        },
+        "delay": 11.40143117681253,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 11.40143117681253
+      },
+      {
+        "seed": 14141792741358115670,
+        "split": "tuning",
+        "method": "window",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "gyro_drift",
+          "onset": 38.60143117681253
+        },
+        "delay": 13.601431176812532,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 13.601431176812532
+      },
+      {
+        "seed": 14141792741358115670,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 35.0,
+        "detected": false,
+        "delay_censored": true,
+        "false_alarms_per_min": 0.0,
+        "correct": false,
+        "loss": 65.0
+      },
+      {
+        "seed": 14141792741358115670,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "none",
+          "onset": null
+        },
+        "delay": 35.0,
+        "detected": false,
+        "delay_censored": true,
+        "false_alarms_per_min": 0.0,
+        "correct": false,
+        "loss": 65.0
+      },
+      {
+        "seed": 9574627025966816884,
+        "split": "tuning",
+        "method": "window",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "lidar_jump",
+          "onset": 27.75244080244057
+        },
+        "delay": 2.752440802440571,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 2.752440802440571
+      },
+      {
+        "seed": 9574627025966816884,
+        "split": "tuning",
+        "method": "window",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "lidar_jump",
+          "onset": 27.75244080244057
+        },
+        "delay": 2.752440802440571,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 2.752440802440571
+      },
+      {
+        "seed": 9574627025966816884,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "lidar_jump",
+          "onset": 25.15244080244057
+        },
+        "delay": 0.15244080244056946,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.15244080244056946
+      },
+      {
+        "seed": 9574627025966816884,
+        "split": "tuning",
+        "method": "cusum",
+        "h": 5.0,
+        "diagnosis": {
+          "fault": "lidar_jump",
+          "onset": 25.15244080244057
+        },
+        "delay": 0.15244080244056946,
+        "detected": true,
+        "delay_censored": false,
+        "false_alarms_per_min": 0.0,
+        "correct": true,
+        "loss": 0.15244080244056946
+      },
+      {
+        "seed": 14926044254351796096,
+        "split": "eval",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "lidar_jump",
+          "onset": 22.05424030666878
+        }
+      },
+      {
+        "seed": 16773943309444641955,
+        "split": "eval",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "gyro_drift",
+          "onset": 39.41003950368327
+        }
+      },
+      {
+        "seed": 13996521658254643024,
+        "split": "eval",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "wheel_slip",
+          "onset": 56.40505064600676
+        }
+      },
+      {
+        "seed": 4515541946057595906,
+        "split": "eval",
+        "method": "cusum",
+        "h": 4.0,
+        "diagnosis": {
+          "fault": "gyro_drift",
+          "onset": 40.40369347030716
+        }
+      }
+    ],
+    "time": "2026-12-10T13:22:35.827172+07:00",
+    "solution_sha": "04bbd300056e",
+    "attempt": 2,
+    "prediction_sha": "df5b8b2756d3"
+  },
+  "diagnose": {
+    "time": "2026-12-10T13:22:49.364630+07:00",
+    "solution_sha": "04bbd300056e",
+    "attempt": 1,
+    "prediction_sha": "df5b8b2756d3",
+    "chosen": {
+      "method": "cusum",
+      "h": 4.0
+    },
+    "rows": [
+      {
+        "seed": 14926044254351796096,
+        "fault": "lidar_jump",
+        "onset": 22.05424030666878
+      },
+      {
+        "seed": 16773943309444641955,
+        "fault": "gyro_drift",
+        "onset": 39.41003950368327
+      },
+      {
+        "seed": 13996521658254643024,
+        "fault": "wheel_slip",
+        "onset": 56.40505064600676
+      },
+      {
+        "seed": 4515541946057595906,
+        "fault": "gyro_drift",
+        "onset": 40.40369347030716
+      }
+    ]
   }
 }
