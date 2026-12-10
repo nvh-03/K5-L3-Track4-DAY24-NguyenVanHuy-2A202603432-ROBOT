@@ -380,14 +380,40 @@ def innovation_whiteness(nu, max_lag=20):
     minh độc lập thống kê cho dữ liệu đã qua gating.
     """
     # BEGIN TODO 7
-    raise NotImplementedError("TODO 7 chưa làm")
+    x = np.asarray(nu, dtype=float)
+    if x.ndim == 1:
+        x = x[:, None]
+    x = x.reshape(len(x), -1)
+    n = len(x)
+    lags = int(max_lag)
+    acf = np.zeros(lags)
+    for ch in range(x.shape[1]):
+        c = x[:, ch] - x[:, ch].mean()
+        denom = float(c @ c)
+        if denom <= 0:
+            continue  # chuỗi hằng: tương quan bằng 0
+        for k in range(1, lags + 1):
+            if k < n:
+                acf[k - 1] += float(c[:-k] @ c[k:]) / denom
+    acf /= x.shape[1]  # trung bình tương quan của các kênh đã chuẩn hoá riêng
+    band = 1.96 / np.sqrt(max(n, 1))
+    outside = int(np.sum(np.abs(acf) > band))
+    limit = max(1, int(np.ceil(lags * 4 / 20)))  # 4/20 lag
+    return {"autocorrelation": acf, "band": float(band), "outside": outside,
+            "fraction_outside": outside / lags if lags else 0.0, "fail": outside >= limit}
     # END TODO 7
 
 
 def cusum(scores, nu=0.5, h=4.5):
     """CUSUM một phía g←max(0,g+s−ν); báo động tại mọi mẫu g>h."""
     # BEGIN TODO 7
-    raise NotImplementedError("TODO 7 chưa làm")
+    s = np.asarray(scores, dtype=float).ravel()
+    g = np.zeros(len(s))
+    acc = 0.0
+    for k, value in enumerate(s):
+        acc = max(0.0, acc + value - nu)
+        g[k] = acc
+    return {"g": g, "alarms": g > h}
     # END TODO 7
 
 
@@ -402,7 +428,108 @@ def diagnose(diag, method="cusum", h=4.5, window=20, return_trace=False):
     từng kênh, phục vụ đếm sự kiện báo giả thay vì chỉ đếm báo đầu tiên.
     """
     # BEGIN TODO 7
-    raise NotImplementedError("TODO 7 chưa làm")
+    channels = (("wheel_residual", "wheel_slip"),
+                ("gyro_residual", "gyro_drift"),
+                ("time_residual", "lidar_jump"))
+    t = np.asarray(diag["t"], dtype=float)
+    n = len(t)
+    empty = {"fault": "none", "onset": None}
+    if return_trace:
+        empty["events"] = []
+    if n == 0:
+        return empty
+    # Mức nền: 10 s đầu, tối đa 1/3 lượt chạy (luôn có ít nhất 1 mẫu).
+    base = t <= t[0] + min(10.0, (t[-1] - t[0]) / 3.0)
+    base[0] = True
+    # Residual dùng dây cung 1 s nên L mẫu liền nhau tương quan mạnh; CUSUM chia
+    # điểm cho L để mỗi giây đóng góp xấp xỉ một mẫu độc lập (không tích luỹ nhiễu tương quan).
+    dt_med = float(np.median(np.diff(t))) if n > 1 else 1.0
+    L = int(np.clip(round(1.0 / dt_med), 1, 50)) if dt_med > 0 else 1
+
+    def robust_z(r):
+        r = np.asarray(r, dtype=float)
+        ref = base.copy()
+        # Bỏ đoạn đầu bằng 0 do residual chưa đủ dây cung (không phải nhiễu thật).
+        nz = np.flatnonzero(r != 0)
+        if len(nz):
+            trimmed = ref & (np.arange(n) >= nz[0])
+            if trimmed.sum() >= 5:
+                ref = trimmed
+        med = np.median(r[ref])
+        sigma = 1.4826 * np.median(np.abs(r[ref] - med))  # MAD → σ cho nhiễu Gauss
+        sigma = max(sigma, 1e-6, 1e-3 * np.max(np.abs(r[ref])))  # tránh chia 0 khi nền phẳng
+        return (r - med) / sigma
+
+    z = np.array([robust_z(diag[key]) for key, _ in channels])  # 3 × n
+    faults = [f for _, f in channels]
+
+    def transitions(alarm):
+        """Chỉ số các lần chuyển từ không báo sang báo."""
+        alarm = np.asarray(alarm, bool)
+        return np.flatnonzero(alarm & ~np.r_[False, alarm[:-1]])
+
+    # CUSUM hai phía trên residual chuẩn hoá của từng kênh (lỗi có thể đổi dấu).
+    # ν = 0,5σ: nằm giữa 0 và độ dịch nhỏ nhất cần bắt (bánh trượt ≈ 1,4σ).
+    drift = 0.5
+    # Kênh gyro: nhiễu odometry Δθ tăng theo tốc độ quay, mà 10 s nền chưa có lượt rẽ
+    # gắt nên σ nền thấp hơn σ cả lượt ≈ 2 lần; nới σ gyro 2,5 lần để không báo giả khi rẽ.
+    scale = {"wheel_slip": 1.0, "gyro_drift": 2.5, "lidar_jump": 1.0}
+    stat = np.zeros((len(channels), n))
+    alarms = np.zeros((len(channels), n), bool)
+    for c in range(len(channels)):
+        zc = z[c] / scale[faults[c]]
+        if faults[c] != "lidar_jump":
+            # Huber: gai ngắn (lúc rẽ) đóng góp tối đa 2σ, dịch kéo dài vẫn tích luỹ.
+            # Kênh thời gian giữ nguyên: LiDAR nhảy chỉ là một xung đơn.
+            zc = np.clip(zc, -2.0, 2.0)
+        up = cusum(zc / L, nu=drift / L, h=h)
+        down = cusum(-zc / L, nu=drift / L, h=h)
+        stat[c] = np.maximum(up["g"], down["g"])
+        alarms[c] = up["alarms"] | down["alarms"]
+
+    events = []
+    if method == "cusum":
+        for c in range(len(channels)):
+            for k in transitions(alarms[c]):
+                events.append({"onset": float(t[k]), "fault": faults[c]})
+        alarm_any = alarms.any(axis=0)
+        if not alarm_any.any():
+            return empty
+        k = int(np.argmax(alarm_any))
+        fault = faults[int(np.argmax(stat[:, k]))]  # kênh vượt ngưỡng mạnh nhất
+    elif method in ("window", "nis"):
+        nis = np.asarray(diag["nis"], dtype=float)
+        w = max(1, int(window))
+        # NIS trung bình trượt; median χ²₂ = 2·ln2, nâng ngưỡng nếu nền đã cao sẵn.
+        scale = max(1.0, float(np.median(nis[base])) / (2 * np.log(2)))
+        csum = np.r_[0.0, np.cumsum(nis)]
+        idx = np.arange(n)
+        lo = np.maximum(0, idx - w + 1)
+        mean_nis = (csum[idx + 1] - csum[lo]) / (idx + 1 - lo)
+        alarm = mean_nis > h * scale
+
+        # Bằng chứng định vị: CUSUM trên |z| chưa nới σ và chưa cắt. NIS đã xác nhận
+        # có lỗi, nên ở đây chỉ cần so kênh nào lệch nhiều nhất, không cần chống báo giả.
+        evidence = np.array([cusum(np.abs(z[c]) / L, nu=0.75 / L, h=np.inf)["g"]
+                             for c in range(len(channels))])
+
+        def locate(k):
+            # Định vị cảm biến: kênh có bằng chứng tích luỹ lớn nhất tại lúc báo.
+            # Dùng CUSUM thay vì |z| tức thời để không quên xung ngắn (LiDAR nhảy một lần).
+            return faults[int(np.argmax(evidence[:, k]))]
+
+        for k in transitions(alarm):
+            events.append({"onset": float(t[k]), "fault": locate(k)})
+        if not alarm.any():
+            return empty
+        k = int(np.argmax(alarm))
+        fault = locate(k)
+    else:
+        raise ValueError("method phải là 'cusum' hoặc 'window'/'nis'")
+    result = {"fault": fault, "onset": float(t[k])}
+    if return_trace:
+        result["events"] = sorted(events, key=lambda e: e["onset"])
+    return result
     # END TODO 7
 
 
